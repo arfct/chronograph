@@ -22,6 +22,8 @@ struct ChronographTabView: View {
   @State var reminderSettingsVisible: Bool = false
   @State var timezoneSettingsVisible: Bool = false
   @State var weatherSettingsVisible: Bool = false
+  @State var textSettingsVisible: Bool = false
+  @State private var appSettingsVisible = false
   
   private func checkRemindersAccess(interactive: Bool = false) async {
     do {
@@ -89,6 +91,23 @@ struct ChronographTabView: View {
     .frame(maxWidth: .infinity)
   }
 
+  /// A permission button in place of a preview, with Settings still in reach.
+  private func accessTab(@ViewBuilder _ content: () -> some View) -> some View {
+    NavigationStack {
+      content()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toolbar { settingsButton }
+    }
+  }
+
+  /// On every tab rather than a tab of its own: iPhone shows five tabs, one
+  /// per widget type, and puts the rest behind "More".
+  private var settingsButton: some ToolbarContent {
+    ToolbarItem(placement: .navigation) {
+      Button("Settings", systemImage: "gearshape") { appSettingsVisible = true }
+    }
+  }
+
   private func requestLocation() {
     // Prompts (or opens Settings when already denied). The system alert
     // takes the scene inactive, so the body re-reads the real status once
@@ -128,6 +147,7 @@ struct ChronographTabView: View {
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .toolbar {
+          settingsButton
           ToolbarItemGroup(placement: .primaryAction) {
             #if DEBUG && !os(watchOS)
             // Widget layout can only be judged against real rows, and there
@@ -161,53 +181,47 @@ struct ChronographTabView: View {
   /// What applies to every widget type, with a preview because the changes are
   /// visual. Calendar draws the accent; without access to it, Time Zones needs
   /// no permission.
-  private func settingsTab(needsCalendar: Bool, needsReminders: Bool, needsLocation: Bool) -> some View {
-    NavigationStack {
-      Form {
-        Section {
-          VStack(alignment: .leading, spacing: 10) {
-            Image("Wordmark")
-            Text("Simple text-based widgets. Each tab shows a widget and what it includes. Add widgets from the home screen.")
-              .foregroundStyle(.secondary)
-          }
-          .listRowBackground(Color.clear)
-          .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
+  private func settingsForm(needsCalendar: Bool, needsReminders: Bool, needsLocation: Bool) -> some View {
+    Form {
+      Section {
+        VStack(alignment: .leading, spacing: 10) {
+          Image("Wordmark")
+          Text("Simple text-based widgets. Each tab shows a widget and what it includes. Add widgets from the home screen.")
+            .foregroundStyle(.secondary)
         }
-
-        if needsCalendar || needsReminders || needsLocation {
-          Section("Access") {
-            if needsCalendar {
-              Button("Enable Calendar", systemImage: "calendar") {
-                Task { await checkEventsAccess(interactive: true) }
-              }
-            }
-            if needsReminders {
-              Button("Enable Reminders", systemImage: "checkmark.circle") {
-                Task { await checkRemindersAccess(interactive: true) }
-              }
-            }
-            if needsLocation {
-              Button("Enable Location", systemImage: "map") { requestLocation() }
-            }
-          }
-        }
-
-        Section("Preview") {
-          WidgetPreviewView(config: WidgetConfig(content: needsCalendar ? .timezones : .calendar))
-            // About the height of a medium widget.
-            .frame(height: 170)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-        }
-
-        AppearanceSettings()
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
       }
-      .formStyle(.grouped)
-      .navigationTitle("Settings")
-#if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-#endif
+
+      if needsCalendar || needsReminders || needsLocation {
+        Section("Access") {
+          if needsCalendar {
+            Button("Enable Calendar", systemImage: "calendar") {
+              Task { await checkEventsAccess(interactive: true) }
+            }
+          }
+          if needsReminders {
+            Button("Enable Reminders", systemImage: "checkmark.circle") {
+              Task { await checkRemindersAccess(interactive: true) }
+            }
+          }
+          if needsLocation {
+            Button("Enable Location", systemImage: "map") { requestLocation() }
+          }
+        }
+      }
+
+      Section("Preview") {
+        WidgetPreviewView(config: WidgetConfig(content: needsCalendar ? .timezones : .calendar))
+          // About the height of a medium widget.
+          .frame(height: 170)
+          .listRowInsets(EdgeInsets())
+          .listRowBackground(Color.clear)
+      }
+
+      AppearanceSettings()
     }
+    .navigationTitle("Settings")
   }
 
   var body: some View {
@@ -223,7 +237,7 @@ struct ChronographTabView: View {
         if (eventsAccessGranted || EKEventStore.authorizationStatus(for: .event) == .fullAccess) {
           previewTab(.calendar, settingsVisible: $calendarSettingsVisible, sampleData: true)
         } else {
-          enableCalendarButton
+          accessTab { enableCalendarButton }
         }
       } label: {
         Image(systemName: "31.square")
@@ -234,7 +248,7 @@ struct ChronographTabView: View {
         if (remindersAccessGranted || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess) {
           previewTab(.reminders, settingsVisible: $reminderSettingsVisible)
         } else {
-          enableRemindersButton
+          accessTab { enableRemindersButton }
         }
       } label: {
         Image(systemName: "checkmark.circle")
@@ -253,13 +267,15 @@ struct ChronographTabView: View {
         if locationAccessible || hasFixedLocation {
           previewTab(.weather, settingsVisible: $weatherSettingsVisible)
         } else {
-          VStack(spacing: 16) {
-            enableLocationButton
-            Button("Use a Zip Code Instead") {
-              // Open straight to the zip field rather than a toggle the user
-              // has to find first.
-              weatherUseCurrentLocation = false
-              weatherSettingsVisible = true
+          accessTab {
+            VStack(spacing: 16) {
+              enableLocationButton
+              Button("Use a Zip Code Instead") {
+                // Open straight to the zip field rather than a toggle the user
+                // has to find first.
+                weatherUseCurrentLocation = false
+                weatherSettingsVisible = true
+              }
             }
           }
           .sheet(isPresented: $weatherSettingsVisible) {
@@ -271,13 +287,22 @@ struct ChronographTabView: View {
           .environment(\.symbolVariants, selectedTab == Values.weatherTab ? .fill : .none)
       }
 
-      Tab(value: Values.settingsTab) {
-        settingsTab(needsCalendar: !eventsAccessible,
-                    needsReminders: !remindersAccessible,
-                    needsLocation: !locationAccessible)
+      Tab(value: Values.textTab) {
+        previewTab(.text, settingsVisible: $textSettingsVisible)
       } label: {
-        Image(systemName: "gearshape")
-          .environment(\.symbolVariants, selectedTab == Values.settingsTab ? .fill : .none)
+        Image(systemName: DisplayedContent.text.systemImage)
+      }
+    }
+    .sheet(isPresented: $appSettingsVisible) {
+      settingsForm(needsCalendar: !eventsAccessible,
+                   needsReminders: !remindersAccessible,
+                   needsLocation: !locationAccessible)
+        .settingsSheetChrome(detents: [.large])
+    }
+    .onAppear {
+      if selectedTab == Values.settingsTab {
+        selectedTab = Values.calendarTab
+        appSettingsVisible = true
       }
     }
     .reloadsWidgetsOnSettingsChange()
@@ -297,6 +322,7 @@ struct ChronographTabView: View {
         case Values.reminderTab: reminderSettingsVisible = true
         case Values.timezoneTab: timezoneSettingsVisible = true
         case Values.weatherTab: weatherSettingsVisible = true
+        case Values.textTab: textSettingsVisible = true
         default: break
         }
       }
@@ -318,12 +344,13 @@ struct ChronographTabView: View {
 extension View {
   /// Done button and detents shared by every settings sheet. The
   /// settings views stay chrome-free so they can be hosted anywhere.
-  func settingsSheetChrome() -> some View {
-    modifier(SettingsSheetChrome())
+  func settingsSheetChrome(detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
+    modifier(SettingsSheetChrome(detents: detents))
   }
 }
 
 private struct SettingsSheetChrome: ViewModifier {
+  let detents: Set<PresentationDetent>
   @Environment(\.dismiss) private var dismiss
 
   func body(content: Content) -> some View {
@@ -341,7 +368,7 @@ private struct SettingsSheetChrome: ViewModifier {
     }
     // Medium keeps the preview visible behind the sheet on phones and the
     // folded iPhone Duo; regular-width screens present a form sheet instead.
-    .presentationDetents([.medium, .large])
+    .presentationDetents(detents)
 #if os(macOS)
     .frame(minWidth: 380, minHeight: 460)
 #endif

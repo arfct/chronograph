@@ -256,7 +256,7 @@ struct ChronographWidgetView : View {
       return heightIsLimited ? line : line + line / 2 + line / 8
     case "error":
       return line * 1.5
-    case "free", "timezone":
+    case "free", "timezone", "text", "textHeading":
       return line
     default:
       guard item.item is EKEvent else { return line }
@@ -327,6 +327,7 @@ struct ChronographWidgetView : View {
 
   private func rowStack(_ items: [EventEntry], config row: RowViewConfig) -> some View {
     let content = entry.config.content
+    let showsTime = items.contains { $0.type == "text" && $0.startDate != nil }
     return VStack(spacing: 0) {
       ForEach(items, id: \.self) { entry in
         if let event = entry.item as? EKEvent {
@@ -346,6 +347,8 @@ struct ChronographWidgetView : View {
           FreeRowView(entry: entry, config: row)
         } else if entry.type == "timezone" {
           TimeZoneRowView(entry: entry, config: row)
+        } else if entry.type == "text" || entry.type == "textHeading" {
+          TextRowView(entry: entry, config: row, showsTime: showsTime)
         } else if let weather = entry.weather {
           CurrentWeatherRowView(entry: entry, weather: weather, config: row)
         } else if let forecast = entry.hourForecast {
@@ -470,6 +473,24 @@ struct WeatherWidget: Widget {
       .contentMarginsDisabled()
       .configurationDisplayName("Weather")
 //      .description("A text view of weather")
+      .supportedFamilies(widgetFamilies)
+#if os(iOS)
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
+#endif
+  }
+}
+
+struct TextWidget: Widget {
+  let kind: String = "text"
+  var body: some WidgetConfiguration {
+    AppIntentConfiguration(
+      kind: kind,
+      intent: TextWidgetIntent.self,
+      provider: ChronographTimelineProvider<TextWidgetIntent>()) {
+        ChronographWidgetView(entry: $0)
+      }
+      .contentMarginsDisabled()
+      .configurationDisplayName("Text")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
       .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)

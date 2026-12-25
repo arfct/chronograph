@@ -75,13 +75,14 @@ enum FontSize: String, AppEnum {
 }
 
 enum DisplayedContent: String, AppEnum {
-  case calendar, reminders, timezones, weather
+  case calendar, reminders, timezones, weather, text
   static var typeDisplayRepresentation: TypeDisplayRepresentation = "Displayed Content"
   static var caseDisplayRepresentations: [DisplayedContent : DisplayRepresentation] = [
     .calendar: "Calendar",
     .reminders: "Reminders",
     .timezones: "Time Zones",
-    .weather: "Weather"
+    .weather: "Weather",
+    .text: "Text"
   ]
 }
 

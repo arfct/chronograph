@@ -23,12 +23,14 @@ Covers iOS, macOS and watchOS. Android is not changed.
 | Calendars, Lists, Time Zones | that widget type's options | empty for the app's selection |
 | Show (Calendar), with Show Colors | Calendar options | Show empty for the app's choices; otherwise the widget's Show and View Options |
 | Forecast | Weather options | `App Default` or a value |
+| Address | Text options | empty for the app's address |
 | Location | Weather options | Use App Location, or a zip code (empty is the current location) |
 | Remove Padding, Skip Pages | not offered | per widget: they depend on where the widget sits |
 | StandBy Clock | takes Font Style and Background from Settings | its own view, foreground, background and font |
 
-Settings is the last tab on iOS and macOS and the last page on watchOS. It uses
-one view, `AppearanceSettings`. Each widget type's options are one view,
+Settings opens from a gear button on every tab on iOS and macOS, and is the last
+page on watchOS. It was the last tab until the Text widget made a sixth, which
+iPhone puts behind "More". It uses one view, `AppearanceSettings`. Each widget type's options are one view,
 `WidgetSettingsForm`. The app's previews are drawn as a widget with no options
 of its own.
 

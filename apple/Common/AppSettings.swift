@@ -30,6 +30,7 @@ struct AppSettings: Equatable {
   var weatherStyle: WeatherStyle = .current
   var weatherUsesCurrentLocation = true
   var weatherZipCode = ""
+  var textAddress = ""
 
 #if os(watchOS)
   /// What the watch's first Calendar preset showed before the app set this.
@@ -71,6 +72,7 @@ struct AppSettings: Equatable {
     if let style: WeatherStyle = value(Keys.weatherStyle), style != .automatic { settings.weatherStyle = style }
     settings.weatherUsesCurrentLocation = flag(Keys.weatherUseCurrentLocation) ?? true
     settings.weatherZipCode = store.string(forKey: Keys.weatherZipCode) ?? ""
+    settings.textAddress = store.string(forKey: Keys.textAddress) ?? ""
     return settings
   }
 }
@@ -149,6 +151,9 @@ extension WidgetConfig {
         config.weatherLocation = app.weatherUsesCurrentLocation
           ? "" : app.weatherZipCode.trimmingCharacters(in: .whitespaces)
       }
+    case .text:
+      let own = config.textAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+      config.textAddress = own.isEmpty ? app.textAddress : own
     }
     return config
   }
@@ -269,6 +274,7 @@ enum AppSettingsSelfCheck {
     store.set("daily", forKey: Keys.weatherStyle)
     store.set(false, forKey: Keys.weatherUseCurrentLocation)
     store.set(" 94110 ", forKey: Keys.weatherZipCode)
+    store.set("example.com/app.txt", forKey: Keys.textAddress)
     let app = AppSettings.load(from: store)
     check("unknown Show members are skipped", app.calendarFeatures == [.freeTime])
 
@@ -276,6 +282,7 @@ enum AppSettingsSelfCheck {
     let fresh: [(String, WidgetConfig)] = [
       ("calendar", CalendarWidgetIntent().widgetConfig), ("reminders", RemindersWidgetIntent().widgetConfig),
       ("timezones", TimezonesWidgetIntent().widgetConfig), ("weather", WeatherWidgetIntent().widgetConfig),
+      ("text", TextWidgetIntent().widgetConfig),
     ]
     for (name, config) in fresh {
       let resolved = config.resolved(with: app, ownOptions: true)
@@ -294,6 +301,27 @@ enum AppSettingsSelfCheck {
     let weather = fresh[3].1.resolved(with: app, ownOptions: true)
     check("new weather widget takes the app's forecast and trimmed zip code",
           weather.weatherStyle == .daily && weather.weatherLocation == "94110")
+
+    check("new text widget takes the app's address",
+          fresh[4].1.resolved(with: app, ownOptions: true).textAddress == "example.com/app.txt")
+    var ownText = WidgetConfig(content: .text)
+    ownText.textAddress = "example.com/own.txt"
+    check("own text address wins",
+          ownText.resolved(with: app, ownOptions: true).textAddress == "example.com/own.txt")
+
+    // Text source.
+    check("addresses are https, with the scheme filled in",
+          TextSource.url(from: " example.com/a ")?.absoluteString == "https://example.com/a"
+          && TextSource.url(from: "http://example.com") == nil && TextSource.url(from: "") == nil)
+    check("text: a row per line, # is a heading, blank lines are dropped",
+          TextSource.parse(Data("# Build\n\n main is green \r\n[ ] ship".utf8))
+          == [.init(text: "Build", heading: true), .init(text: "main is green"), .init(text: "[ ] ship")])
+    let json = #"{"items":[{"heading":"Today"},"plain",{"text":"Deploy","start":"2026-12-25T18:30:00Z","url":"https://example.com"},{}]}"#
+    check("json: headings, strings, times and links",
+          TextSource.parse(Data(json.utf8)) == [
+            .init(text: "Today", heading: true), .init(text: "plain"),
+            .init(text: "Deploy", start: Date(timeIntervalSince1970: 1_798_223_400), url: URL(string: "https://example.com")),
+          ])
 
     // A widget's own options win, one at a time.
     var own = WidgetConfig(content: .calendar)

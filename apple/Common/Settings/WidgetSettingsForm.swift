@@ -3,7 +3,7 @@ import EventKit
 
 extension DisplayedContent {
   /// The widget types in the order the app shows them.
-  static let pages: [DisplayedContent] = [.calendar, .reminders, .timezones, .weather]
+  static let pages: [DisplayedContent] = [.calendar, .reminders, .timezones, .weather, .text]
 
   var displayName: String {
     switch self {
@@ -11,6 +11,7 @@ extension DisplayedContent {
     case .reminders: return "Reminders"
     case .timezones: return "Time Zones"
     case .weather: return "Weather"
+    case .text: return "Text"
     }
   }
 
@@ -21,6 +22,7 @@ extension DisplayedContent {
     case .reminders: return "checkmark.circle"
     case .timezones: return "globe.americas"
     case .weather: return "cloud.sun"
+    case .text: return "text.alignleft"
     }
   }
 }
@@ -48,6 +50,9 @@ struct WidgetSettingsForm: View {
   @AppStorage(Keys.weatherZipCode, store: AppSettings.suite)
   private var zipCode = ""
   @State private var zipCodeDraft = ""
+  @AppStorage(Keys.textAddress, store: AppSettings.suite)
+  private var textAddress = ""
+  @State private var addressDraft = ""
   @State private var zoneSearch = ""
 
   var body: some View {
@@ -66,6 +71,7 @@ struct WidgetSettingsForm: View {
       case .reminders: CalendarSelectionSections(entityType: .reminder, selection: $reminderListIDs)
       case .timezones: TimeZoneSelectionSections(selection: $timezoneIDs, searchText: zoneSearch)
       case .weather: weatherSections
+      case .text: textSections
       }
 
       Section {
@@ -73,7 +79,7 @@ struct WidgetSettingsForm: View {
 #if os(watchOS)
         Text("Used by every \(kind.displayName) widget on this watch. Font, size and colors are on the Settings page.")
 #else
-        Text("Used by \(kind.displayName) widgets that don't have their own choices. Font, size and colors are in the Settings tab.")
+        Text("Used by \(kind.displayName) widgets that don't have their own choices. Font, size and colors are in Settings.")
 #endif
       }
     }
@@ -135,6 +141,37 @@ struct WidgetSettingsForm: View {
 #endif
       }
     }
+  }
+
+  // MARK: Text
+
+  @ViewBuilder private var textSections: some View {
+    Section {
+      // Commit on submit, so each keystroke does not start a request.
+      TextField("Address", text: $addressDraft, prompt: Text(verbatim: "https://"))
+        .onAppear { addressDraft = textAddress }
+        .onSubmit { commitAddress() }
+        .onDisappear { commitAddress() }
+        .autocorrectionDisabled()
+#if os(iOS)
+        .keyboardType(.URL)
+        .textInputAutocapitalization(.never)
+        .submitLabel(.done)
+#endif
+    } header: {
+      Text("Source")
+    } footer: {
+      if !addressDraft.isEmpty && TextSource.url(from: addressDraft) == nil {
+        Text("The address has to start with https.")
+      } else {
+        Text("Returns text, with a row per line, or JSON. A line that starts with # is a heading. Checked about every 15 minutes.")
+      }
+    }
+  }
+
+  private func commitAddress() {
+    let address = addressDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+    if address != textAddress { textAddress = address }
   }
 
   private func commitZipCode() {

@@ -166,8 +166,8 @@ struct ContentView: View {
 
 /// DEBUG-only launch arguments, since `simctl` cannot tap:
 ///
-///     -watchSelectedPage calendar|reminders|timezones|weather|settings
-///     -openWidgetSettings calendar|reminders|timezones|weather
+///     -watchSelectedPage calendar|reminders|timezones|weather|text|settings
+///     -openWidgetSettings calendar|reminders|timezones|weather|text
 ///     -checkAppSettings YES     run the resolver self-check and log it
 ///
 /// Launch arguments land in UserDefaults' argument domain, so any key in

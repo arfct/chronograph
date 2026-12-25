@@ -8,6 +8,7 @@ struct widgetBundle: WidgetBundle {
     RemindersWidget()
     TimezonesWidget()
     WeatherWidget()
+    TextWidget()
 #if os(iOS)
     ClockWidget()
 #endif

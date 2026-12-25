@@ -718,6 +718,41 @@ struct FreeRowView: View {
   }
 }
 
+/// A row or heading of the Text widget. With `showsTime` every row leaves room
+/// for a time, so the text lines up.
+struct TextRowView: View {
+  let entry: EventEntry
+  let config: RowViewConfig
+  let showsTime: Bool
+
+  var body: some View {
+    let isHeading = entry.type == "textHeading"
+    HStack(alignment: .center, spacing: config.columnSpacing) {
+      if showsTime {
+        Group {
+          if entry.startDate != nil {
+            TimeStringView(entry: entry, config: config).foregroundStyle(.secondary)
+          } else {
+            Text("")
+          }
+        }
+        .frame(width: config.keyline, alignment: .trailing)
+      }
+      let label = Text((entry.title ?? "").apply(config.obfuscation.textTransform))
+        .font(isHeading ? config.smallFont : config.font)
+        .foregroundStyle(isHeading ? AnyShapeStyle(config.accentColor ?? .secondary) : AnyShapeStyle(.primary))
+        .lineLimit(1)
+        .widgetAccentable(isHeading)
+      if let url = entry.url {
+        Link(destination: url) { label }
+      } else {
+        label
+      }
+    }
+    .frame(maxWidth: .infinity, minHeight: config.lineHeight, maxHeight: config.lineHeight, alignment: .leading)
+  }
+}
+
 struct ErrorRowView: View {
   let entry: EventEntry
   let config: RowViewConfig
@@ -728,6 +763,9 @@ struct ErrorRowView: View {
         Link(destination: destination){
           Text(entry.title ?? "Error")
         }
+      } else {
+        Text(entry.title ?? "Error")
+          .foregroundStyle(.secondary)
       }
     }
     .frame(maxWidth:.infinity, minHeight: config.lineHeight * 1.5, alignment: .bottomLeading)

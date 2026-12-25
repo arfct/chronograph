@@ -49,16 +49,20 @@ struct Keys {
   static let cachedWeatherPrefix = "cachedWeather."
   static let geocodedZipPrefix = "geocodedZip."
   static let lastKnownLocation = "lastKnownLocation"
+
+  // Text
+  static let textAddress = "textAddress"
   
 }
 
 struct Values {
-  /// "info" is what this tab stored as before it held the settings.
+  /// Settings was a tab, stored as "info"; it now opens over the tabs.
   static let settingsTab = "info"
   static let calendarTab = "calendar"
   static let reminderTab = "reminder"
   static let timezoneTab = "timezone"
   static let weatherTab = "weather"
+  static let textTab = "text"
   
 }
 

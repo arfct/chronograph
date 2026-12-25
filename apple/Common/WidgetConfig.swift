@@ -17,6 +17,8 @@ struct WidgetConfig {
   var useAppLocation: Bool = true
   /// Empty string means current location; otherwise a zip/postal code.
   var weatherLocation: String = ""
+  /// The https address the Text widget reads.
+  var textAddress: String = ""
   var viewOptions: [WidgetViewOptions] = []
   var fontStyle: FontStyle = .automatic
   var fontSize: FontSize = .automatic

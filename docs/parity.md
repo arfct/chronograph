@@ -19,9 +19,10 @@
 | Enigma — acronyms & URLs pass through | ✅ | ✅ | ✅ | ✅ (`:core`, fixture-verified) |
 | Obfuscation — Ishihara font | ✅ | ✅ | ✅ | ➖ [^ishihara] |
 | Per-widget configuration | ✅ (AppIntents sheet) | ✅ | ➖ (the app's settings apply) | ✅ (config activity, reconfigurable) |
-| App-wide font size | ✅ (Settings tab; widget Font Size "App Default") | ✅ | ✅ (Settings page) | ✅ (home-screen slider; "Use default size" switch) |
+| App-wide font size | ✅ (Settings; widget Font Size "App Default") | ✅ | ✅ (Settings page) | ✅ (home-screen slider; "Use default size" switch) |
 | App-wide font style and colors | ✅ ([rule](plans/2026-12-25-settings-cleanup.md)) | ✅ | ✅ | 🔜 (size only today) |
 | In-app content per widget type | ✅ | ✅ | ✅ | 🔜 |
+| Text widget ([format](text-widget.md)) | ✅ | ✅ | ✅ | 🔜 |
 | Transparent background | ✅ (clear default) | ✅ | ➖ | ✅ (per-widget toggle, default on) |
 | Wallpaper-adaptive text | ➖ (system vibrancy) | ➖ | ➖ | ✅ (WallpaperColors hint) |
 | Time bars | ✅ | ✅ | ✅ | ✅ |

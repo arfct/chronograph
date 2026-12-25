@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The settings every widget type shares. This is the only place they appear
-/// in the app: the Settings tab on iOS and macOS, the Settings page on watchOS.
+/// in the app: the Settings sheet on iOS and macOS, the Settings page on watchOS.
 struct AppearanceSettings: View {
   @AppStorage(Keys.defaultFontStyle, store: AppSettings.suite)
   private var fontStyle: FontStyle = .normal
