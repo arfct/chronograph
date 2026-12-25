@@ -122,7 +122,11 @@ struct ChronographTabView: View {
                           sampleData: Bool = false) -> some View {
     NavigationStack {
       WidgetPreviewView(config: WidgetConfig(content: kind))
-        .background(.regularMaterial)
+        // Rows are drawn for widget-sized columns. On wide screens, like the
+        // unfolded iPhone Duo or an iPad, keep a centered column.
+        .frame(maxWidth: 480)
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .toolbar {
           ToolbarItemGroup(placement: .primaryAction) {
             #if DEBUG && !os(watchOS)
@@ -189,9 +193,11 @@ struct ChronographTabView: View {
         }
 
         Section("Preview") {
-          WidgetPreviewView(config: WidgetConfig(content: needsCalendar ? .timezones : .calendar), padding: 0)
-            .scrollDisabled(true)
-            .frame(height: 150)
+          WidgetPreviewView(config: WidgetConfig(content: needsCalendar ? .timezones : .calendar))
+            // About the height of a medium widget.
+            .frame(height: 170)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
         }
 
         AppearanceSettings()

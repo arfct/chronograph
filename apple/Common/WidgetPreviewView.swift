@@ -2,9 +2,21 @@ import SwiftUI
 import WidgetKit
 import AppIntents
 import EventKit
+
+/// A widget as the system draws it: its color fills the box to the rounded
+/// edge, its text is inset by the widget margins, and only whole rows show.
+/// The caller sets the size.
 struct WidgetPreviewView: View {
+#if os(watchOS)
+  static let cornerRadius: CGFloat = 12
+  static let margins: EdgeInsets? = nil
+#else
+  static let cornerRadius: CGFloat = 24
+  /// The system's default widget content margins.
+  static let margins: EdgeInsets? = EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
+#endif
+
   var config: WidgetConfig
-  var padding: CGFloat = 28
   let kind: String = "calendar"
   var eventStore = EKEventStore()
   func reloadTimeline()  {
@@ -23,27 +35,20 @@ struct WidgetPreviewView: View {
   @State private var generation = 0
 
   var body: some View {
-    ScrollView {
-      Group {
-        if let entry = timeline?.entries.first {
-          ChronographWidgetView(entry: entry)
-        } else {
-          Text("Loading...")
-        }
+    Group {
+      if let entry = timeline?.entries.first {
+        ChronographWidgetView(entry: entry, previewMargins: Self.margins)
+      } else {
+        ProgressView()
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
-      // Widget rows are drawn for widget-sized columns. On wide screens, like
-      // the unfolded iPhone Duo or an iPad, keep a centered column instead of
-      // stretching the rows edge to edge.
-      .frame(maxWidth: 480)
-      .frame(maxWidth: .infinity)
     }
-    .clipped()
-    .frame(maxWidth:.infinity)
-    
 #if !os(watchOS)
-    .padding(padding)
+    // Stands in for the system background of a widget with no color.
+    .background(.fill.quaternary)
 #endif
-    
+    .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+
     .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged, object: eventStore)) {
       (output) in
       

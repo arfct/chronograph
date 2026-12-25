@@ -55,10 +55,9 @@ struct WidgetSettingsForm: View {
 #if os(watchOS)
       Section {
         WidgetPreviewView(config: WidgetConfig(content: kind))
-          .scrollDisabled(true)
           // About the height of the rectangular widget on a watch face.
           .frame(height: 84)
-          .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+          .listRowInsets(EdgeInsets())
       }
 #endif
 

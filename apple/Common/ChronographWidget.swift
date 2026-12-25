@@ -6,7 +6,10 @@ import EventKit
 
 struct ChronographWidgetView : View {
   @Environment(\.colorScheme) var colorScheme
-  @Environment(\.widgetContentMargins) var margins
+  @Environment(\.widgetContentMargins) private var widgetMargins
+  /// Set by the in-app preview: outside a widget the system margins are zero.
+  private let previewMargins: EdgeInsets?
+  private var margins: EdgeInsets { previewMargins ?? widgetMargins }
   @Environment(\.widgetRenderingMode) var widgetRenderingMode
   @Environment(\.showsWidgetContainerBackground) var showsWidgetContainerBackground
   @Environment(\.widgetFamily) var widgetFamily
@@ -43,8 +46,9 @@ struct ChronographWidgetView : View {
   }
   
   // MARK: init
-  init(entry: CalendarTimelineEntry) {
+  init(entry: CalendarTimelineEntry, previewMargins: EdgeInsets? = nil) {
     self.entry = entry
+    self.previewMargins = previewMargins
     self.context = entry.context
     let resolvedSize = entry.config.fontSize
     self.textStyle = FontSize.caseSize[resolvedSize] ?? .body
@@ -220,9 +224,7 @@ struct ChronographWidgetView : View {
   /// back into @State is what blanked widgets before 01962c3.
   private func fittedItems(_ items: [EventEntry], available: CGFloat, width: CGFloat,
                            config row: RowViewConfig) -> [EventEntry] {
-    // The in-app preview hosts this view in a ScrollView, which proposes no
-    // height, so the GeometryReader collapses to its 10pt default. There is no
-    // budget to pack against then; show the page as before.
+    // Without room for one row there is no budget to pack against.
     guard available >= row.lineHeight else { return items }
     var used: CGFloat = 0
     var kept: [EventEntry] = []

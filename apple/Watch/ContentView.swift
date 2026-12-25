@@ -65,7 +65,6 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         WidgetPreviewView(config: WidgetConfig(content: kind))
-          .scrollDisabled(true)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       }
     }
