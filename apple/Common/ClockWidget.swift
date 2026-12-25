@@ -57,11 +57,11 @@ struct ClockConfigurationIntent: WidgetConfigurationIntent {
   @Parameter(title: "Foreground (Hex)", default: "")
   var accentColor: String
   
-  @Parameter(title: "Background (Hex)", description: "A color like #112233, or #11223380 to make it translucent. Leave empty for the system glass background.", default: "")
+  @Parameter(title: "Background (Hex)", description: "A color like #112233, or #11223380 to make it translucent. Leave empty to use the color set in the app, or enter none for the system glass background.", default: "")
   var backgroundColor: String
 
-  @Parameter(title: "Font Style", default: .normal)
-   var fontStyle: FontStyle
+  @Parameter(title: "Font Style", default: .automatic)
+  var fontStyle: FontStyle
 }
 
 // MARK: Timeline
@@ -141,6 +141,22 @@ private func heightForFontSize(size: CGFloat) -> CGFloat {
 
 // MARK: View
 
+private extension FontStyle {
+  /// The clock's own face is rounded, so Normal is rounded here.
+  var clockDesign: Font.Design {
+    switch self {
+    case .serif: return .serif
+    case .monospace: return .monospaced
+    case .condensed, .compressed: return .default
+    case .automatic, .normal, .rounded: return .rounded
+    }
+  }
+
+  var clockWidth: Font.Width {
+    self == .condensed || self == .compressed ? .compressed : .standard
+  }
+}
+
 struct ClockWidgetView : View {
   var entry: Provider.Entry
   @State private var visibleItemCount: Int = 20
@@ -150,6 +166,7 @@ struct ClockWidgetView : View {
   @Environment(\.widgetRenderingMode) var widgetRenderingMode
   
   var body: some View {
+    let app = AppSettings.load()
     let style = entry.configuration.clockStyle
     let now = entry.date
     let hour = Calendar.current.component(.hour, from: now)
@@ -159,7 +176,8 @@ struct ClockWidgetView : View {
     let showBoth = showHour && showMinute
     
     let accentColor = Color.withHex(entry.configuration.accentColor) ?? .primary
-    let backgroundColor = Color.withHex(entry.configuration.backgroundColor) ?? .clear
+    let backgroundColor = Color.withHex(WidgetConfig.color(entry.configuration.backgroundColor, app: app.backgroundColor)) ?? .clear
+    let fontStyle = entry.configuration.fontStyle == .automatic ? app.fontStyle : entry.configuration.fontStyle
     
     GeometryReader { container in
       let fontSize = container.size.width * 0.85
@@ -172,7 +190,7 @@ struct ClockWidgetView : View {
            
            Text(now, style: .timer)
              .contentTransition(.numericText())
-             .font(.system(size: minuteFontSize, design:.rounded).monospacedDigit().weight(.thin))
+             .font(.system(size: minuteFontSize, design: fontStyle.clockDesign).monospacedDigit().weight(.thin).width(fontStyle.clockWidth))
              .foregroundStyle(accentColor)
              .frame(maxWidth:container.size.width * 2, maxHeight: heightForFontSize(size: minuteFontSize), alignment: .leading)
              .multilineTextAlignment(.trailing)
@@ -189,7 +207,7 @@ struct ClockWidgetView : View {
           if (showHour) {
             Text(now, formatter: hourFormatter)
               .contentTransition(.numericText())
-              .font(.system(size: hourFontSize, design:.rounded).weight(.thin))
+              .font(.system(size: hourFontSize, design: fontStyle.clockDesign).weight(.thin).width(fontStyle.clockWidth))
               .foregroundStyle(accentColor)
               .frame(height: heightForFontSize(size: hourFontSize))
           }
@@ -197,7 +215,7 @@ struct ClockWidgetView : View {
           if (showMinute) {
             Text(now, formatter: style == .second ? secondFormatter : minuteFormatter)
               .contentTransition(.numericText())
-              .font(.system(size: minuteFontSize, design:.rounded).weight(showBoth ? .regular  : .thin))
+              .font(.system(size: minuteFontSize, design: fontStyle.clockDesign).weight(showBoth ? .regular  : .thin).width(fontStyle.clockWidth))
               .frame(height: heightForFontSize(size: minuteFontSize))
               .foregroundStyle(showBoth ? .secondary : accentColor)
               .widgetAccentable(showBoth)

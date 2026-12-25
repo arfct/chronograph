@@ -4,30 +4,24 @@ import AppIntents
 import EventKit
 struct WidgetPreviewView: View {
   var config: WidgetConfig
+  var padding: CGFloat = 28
   let kind: String = "calendar"
   var eventStore = EKEventStore()
   func reloadTimeline()  {
-    let key = reloadKey
+    generation += 1
+    let current = generation
     Task {
       let result = await TimelineEngine().timeline(config: config)
-      // A reload started by a notification can hold an older config than the
-      // one now on screen; drop its result rather than show stale rows.
-      if key == currentKey {
+      // A slow reload can finish after a newer one started with changed
+      // settings; drop its result rather than show stale rows.
+      if current == generation {
         timeline = result
       }
     }
   }
   @State private var timeline: Timeline<CalendarTimelineEntry>?
-  @State private var currentKey = ""
+  @State private var generation = 0
 
-  /// The parts of `config` the app can change while the preview is visible,
-  /// such as favorite time zones or the weather zip code.
-  private var reloadKey: String {
-    ([config.content.rawValue, config.weatherLocation]
-     + config.timezones.map(\.id)
-     + config.calendars.map(\.id)
-     + config.reminderLists.map(\.id)).joined(separator: "|")
-  }
   var body: some View {
     ScrollView {
       Group {
@@ -47,7 +41,7 @@ struct WidgetPreviewView: View {
     .frame(maxWidth:.infinity)
     
 #if !os(watchOS)
-    .padding(28)
+    .padding(padding)
 #endif
     
     .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged, object: eventStore)) {
@@ -65,8 +59,7 @@ struct WidgetPreviewView: View {
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
       reloadTimeline()
     }
-    .task(id: reloadKey) {
-      currentKey = reloadKey
+    .task(id: config.content) {
       reloadTimeline()
     }
     
@@ -75,7 +68,7 @@ struct WidgetPreviewView: View {
 
 #Preview("Calendar") {
   var testConfig: WidgetConfig {
-    var c = WidgetConfig.calendar
+    var c = WidgetConfig(content: .calendar)
     c.calendars = []
     c.fontStyle = .normal
     c.fontSize = .tiny
@@ -93,19 +86,19 @@ struct WidgetPreviewView: View {
 
 #Preview("Reminders", traits: .fixedLayout(width: 160, height: 160)) {
   VStack {
-    WidgetPreviewView(config: .calendar)
+    WidgetPreviewView(config: WidgetConfig(content: .calendar))
       .frame(minWidth:160, maxHeight: 160)
       .background(.regularMaterial)
       .padding()
-    WidgetPreviewView(config: .reminders)
+    WidgetPreviewView(config: WidgetConfig(content: .reminders))
       .frame(minWidth:160, maxHeight: 160)
       .background(.regularMaterial)
       .padding()
-    WidgetPreviewView(config: .timezones)
+    WidgetPreviewView(config: WidgetConfig(content: .timezones))
       .frame(minWidth:160, maxHeight: 160)
       .background(.regularMaterial)
       .padding()
-    WidgetPreviewView(config: .weatherCurrent)
+    WidgetPreviewView(config: WidgetConfig(content: .weather))
       .frame(minWidth:160, maxHeight: 160)
       .background(.regularMaterial)
       .padding()

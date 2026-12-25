@@ -1,5 +1,8 @@
 # In-app widget defaults (Apple Watch first)
 
+> Superseded by [2026-12-25-settings-cleanup.md](2026-12-25-settings-cleanup.md):
+> the toggle, the per-kind appearance and the JSON store below were not shipped.
+
 **Goal:** the app holds a set of default options for each widget kind
 (Calendar, Reminders, Time Zones, Weather), editable in SwiftUI. A widget
 either follows the defaults for its kind or uses its own values. The Watch app

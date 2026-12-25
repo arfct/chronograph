@@ -24,12 +24,6 @@ struct TimelineEngine {
   @AppStorage("state")
   private var state = false
 
-  @AppStorage(Keys.enabledCalendars, store: UserDefaults(suiteName: Keys.suiteName))
-  private var selectedCalendarIds: [String] = []
-
-  @AppStorage(Keys.enabledReminders, store: UserDefaults(suiteName: Keys.suiteName))
-  private var selectedReminderIds: [String] = []
-
   var weatherManager = WeatherLocationManager()
   var eventStore = EKEventStore()
   func placeholderEntry(context: TimelineProviderContext?) -> CalendarTimelineEntry {
@@ -38,7 +32,7 @@ struct TimelineEngine {
     item.title = "Calendar Event"
     item.startDate = Date()
 
-    return CalendarTimelineEntry(date: Date(), config: WidgetConfig.calendar, events: [
+    return CalendarTimelineEntry(date: Date(), config: WidgetConfig(content: .calendar).resolved(), events: [
       EventEntry(id: "", title: "Today"),
       EventEntry(id: "", item: item),
       EventEntry(id: "", item: item),
@@ -284,10 +278,7 @@ struct TimelineEngine {
   private func buildReminderEntries(config: WidgetConfig, reminders: [EKReminder]) -> [EventEntry] {
     guard config.content == .reminders else { return [] }
 
-    var reminderIDs = config.reminderLists.map({$0.id})
-    if (reminderIDs.count == 0) {
-      reminderIDs = selectedReminderIds
-    }
+    let reminderIDs = config.reminderLists.map({$0.id})
     let calendars: [EKCalendar] = reminderIDs.compactMap({eventStore.calendar(withIdentifier: $0)})
 
     let sortedReminders = reminders.sorted(by: compareReminders)
@@ -449,8 +440,8 @@ struct TimelineEngine {
 
   func timeline(config unresolved: WidgetConfig, context: TimelineProviderContext? = nil) async -> Timeline<CalendarTimelineEntry> {
 
-    // A widget on "Use App Defaults" takes its options from the app's stored
-    // defaults here, so everything below and every view sees plain values.
+    // Options a widget leaves to the app are filled in here, so everything
+    // below and every view sees plain values.
     let config = unresolved.resolved()
 
     let now = Date()
@@ -595,10 +586,7 @@ struct TimelineEngine {
   private func fetchReminders(config: WidgetConfig, startDate: Date, endDate: Date) async -> [EKReminder] {
     guard config.content == .reminders else { return [] }
 
-    var reminderIDs = config.reminderLists.map({$0.id})
-    if (reminderIDs.count == 0) {
-      reminderIDs = selectedReminderIds
-    }
+    let reminderIDs = config.reminderLists.map({$0.id})
     let calendars: [EKCalendar] = reminderIDs.compactMap({eventStore.calendar(withIdentifier: $0)})
     let reminderPredicate = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: calendars)
 
@@ -624,10 +612,7 @@ struct TimelineEngine {
   private func fetchEvents(config: WidgetConfig, startDate: Date, endDate: Date) async -> [EKEvent] {
     guard config.content == .calendar else { return [] }
 
-    var calendarIDs = config.calendars.map({$0.id})
-    if (calendarIDs.count == 0) {
-      calendarIDs = selectedCalendarIds
-    }
+    let calendarIDs = config.calendars.map({$0.id})
 
     let calendars: [EKCalendar] = calendarIDs.compactMap({eventStore.calendar(withIdentifier: $0)})
 

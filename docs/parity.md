@@ -18,13 +18,14 @@
 | Obfuscation — Enigma (CMUdict IPA) | ✅ | ✅ | ✅ | ✅ (`:core`, fixture-verified) |
 | Enigma — acronyms & URLs pass through | ✅ | ✅ | ✅ | ✅ (`:core`, fixture-verified) |
 | Obfuscation — Ishihara font | ✅ | ✅ | ✅ | ➖ [^ishihara] |
-| Per-widget configuration | ✅ (AppIntents sheet) | ✅ | ✅ | ✅ (config activity, reconfigurable) |
-| App-wide Default Size | ✅ (Display Options picker; widget Font Size "Default") | ✅ | ✅ (Display section of the Watch app) | ✅ (home-screen slider; "Use default size" switch) |
-| In-app widget defaults ("Use App Defaults") | 🔜 toggle on the widget, no editor yet ([plan](plans/2026-11-20-in-app-widget-defaults.md)) | 🔜 same | ✅ (per-kind forms in the Watch app; "App Defaults" presets) | 🔜 (size only today) |
+| Per-widget configuration | ✅ (AppIntents sheet) | ✅ | ➖ (the app's settings apply) | ✅ (config activity, reconfigurable) |
+| App-wide font size | ✅ (Settings tab; widget Font Size "App Default") | ✅ | ✅ (Settings page) | ✅ (home-screen slider; "Use default size" switch) |
+| App-wide font style and colors | ✅ ([rule](plans/2026-12-25-settings-cleanup.md)) | ✅ | ✅ | 🔜 (size only today) |
+| In-app content per widget type | ✅ | ✅ | ✅ | 🔜 |
 | Transparent background | ✅ (clear default) | ✅ | ➖ | ✅ (per-widget toggle, default on) |
 | Wallpaper-adaptive text | ➖ (system vibrancy) | ➖ | ➖ | ✅ (WallpaperColors hint) |
 | Time bars | ✅ | ✅ | ✅ | ✅ |
-| Accent color | ✅ (hex field) | ✅ | ✅ | ✅ (presets) |
+| Accent color | ✅ (presets and picker in the app, hex in the widget) | ✅ | ✅ (presets) | ✅ (presets) |
 | Widget gallery previews | ✅ (`recommendedIntents`) | ✅ | ✅ | ✅ (generated previews) |
 | Dynamic system color | ➖ | ➖ | ➖ | ✅ (Material You via GlanceTheme) |
 | 24-hour time | ✅ (locale / system setting) | ✅ | ✅ | ✅ (system 24-hour setting) |

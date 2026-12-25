@@ -8,9 +8,12 @@ import AppKit
 #endif
 
 enum FontStyle: String, AppEnum {
+  /// Follows the app's Font Style.
+  case automatic
   case normal, rounded, serif, monospace, condensed, compressed
   static var typeDisplayRepresentation: TypeDisplayRepresentation = "Font Style"
   static var caseDisplayRepresentations: [FontStyle : DisplayRepresentation] = [
+    .automatic: "App Default",
     .normal: "Normal",
     .rounded: "Rounded",
     .serif: "Serif",
@@ -18,13 +21,19 @@ enum FontStyle: String, AppEnum {
     .condensed: "Condensed",
     .compressed: "Compressed",
   ]
+
+  /// The styles a person can pick in the app.
+  static let styles: [FontStyle] = [.normal, .rounded, .serif, .monospace, .condensed, .compressed]
 }
 
 
 enum WeatherStyle: String, AppEnum {
+  /// Follows the app's Forecast.
+  case automatic
   case current, hourly, daily
   static var typeDisplayRepresentation: TypeDisplayRepresentation = "Weather Style"
   static var caseDisplayRepresentations: [WeatherStyle : DisplayRepresentation] = [
+    .automatic: "App Default",
     .current: "Current",
     .hourly: "Hourly",
     .daily: "Daily"
@@ -32,12 +41,12 @@ enum WeatherStyle: String, AppEnum {
 }
 
 enum FontSize: String, AppEnum {
-  /// Follows the app-wide Default Size setting (`Keys.defaultFontSize`).
+  /// Follows the app's Font Size.
   case automatic
   case tiny, small, medium, large, huge
   static var typeDisplayRepresentation: TypeDisplayRepresentation = "Font Size"
   static var caseDisplayRepresentations: [FontSize : DisplayRepresentation] = [
-    .automatic: "Default",
+    .automatic: "App Default",
     .tiny: "Tiny",
     .small: "Small",
     .medium: "Medium",
@@ -61,20 +70,8 @@ enum FontSize: String, AppEnum {
     .huge: 2,
   ]
 
-  /// The sizes a person can pick as the app-wide default.
+  /// The sizes a person can pick in the app.
   static let sizes: [FontSize] = [.tiny, .small, .medium, .large, .huge]
-
-  /// The app-wide default, set in the app's Display Options. Medium when unset.
-  static var appDefault: FontSize {
-    let raw = UserDefaults(suiteName: Keys.suiteName)?.string(forKey: Keys.defaultFontSize)
-    guard let raw, let size = FontSize(rawValue: raw), size != .automatic else { return .medium }
-    return size
-  }
-
-  /// This size, with `.automatic` replaced by the app-wide default.
-  var resolved: FontSize {
-    self == .automatic ? FontSize.appDefault : self
-  }
 }
 
 enum DisplayedContent: String, AppEnum {

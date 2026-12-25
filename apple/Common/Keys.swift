@@ -28,20 +28,23 @@ struct Keys {
   static let obfuscation = "obfuscation"
   static let hideIntroduction = "hideIntroduction"
   static let defaultFontSize = "defaultFontSize"
-  /// Prefix for the per-kind widget defaults, e.g. `widgetDefaults.calendar`.
-  static let widgetDefaultsPrefix = "widgetDefaults."
+  static let defaultFontStyle = "defaultFontStyle"
+  static let defaultBackgroundColor = "defaultBackgroundColor"
+  static let defaultAccentColor = "defaultAccentColor"
 
-  static let fullBleed = "fullBleed"
   static let selectedTab = "selectedTab"
   /// The Watch app's last visible page, kept in the app's own defaults.
   static let watchSelectedPage = "watchSelectedPage"
   
   static let enabledCalendars = "enabledCalendars"
+  static let calendarFeatures = "calendarFeatures"
+  static let calendarShowColors = "calendarShowColors"
   static let enabledReminders = "enabledReminders"
   static let favoriteTimezones = "favoriteTimezones"
 
   // Weather
   static let weatherUseCurrentLocation = "weatherUseCurrentLocation"
+  static let weatherStyle = "weatherStyle"
   static let weatherZipCode = "weatherZipCode"
   static let cachedWeatherPrefix = "cachedWeather."
   static let geocodedZipPrefix = "geocodedZip."
@@ -50,8 +53,8 @@ struct Keys {
 }
 
 struct Values {
-  static let infoTab = "info"
-  static let settingsTab = "settings"
+  /// "info" is what this tab stored as before it held the settings.
+  static let settingsTab = "info"
   static let calendarTab = "calendar"
   static let reminderTab = "reminder"
   static let timezoneTab = "timezone"

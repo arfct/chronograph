@@ -46,7 +46,7 @@ struct ChronographWidgetView : View {
   init(entry: CalendarTimelineEntry) {
     self.entry = entry
     self.context = entry.context
-    let resolvedSize = entry.config.fontSize.resolved
+    let resolvedSize = entry.config.fontSize
     self.textStyle = FontSize.caseSize[resolvedSize] ?? .body
     
     let widgetFamily = context?.family

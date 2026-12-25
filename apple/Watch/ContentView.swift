@@ -4,18 +4,6 @@ import AppIntents
 import EventKit
 
 struct ContentView: View {
-  @AppStorage(Keys.brailleMode, store: UserDefaults(suiteName: Keys.suiteName))
-  private var legacyBrailleMode = false
-  @AppStorage(Keys.obfuscation, store: UserDefaults(suiteName: Keys.suiteName))
-  private var obfuscationRaw = ""
-
-  private var obfuscation: Binding<ObfuscationStyle> {
-    Binding(
-      get: { ObfuscationStyle.resolve(rawValue: obfuscationRaw, legacyBrailleMode: legacyBrailleMode) },
-      set: { obfuscationRaw = $0.rawValue }
-    )
-  }
-
   private let eventStore = EKEventStore()
   /// Held for the life of the view: a location prompt is dropped if its
   /// manager is released before the user answers.
@@ -26,7 +14,7 @@ struct ContentView: View {
   /// start on one.
   @State private var path: [DisplayedContent] = WatchLaunchOptions.initialPath
   /// The visible page: a widget kind's raw value, or `settingsTab`. Kept
-  /// across launches; a widget tap or a DEBUG `-watchTab` replaces it.
+  /// across launches; a widget tap replaces it.
   @AppStorage(Keys.watchSelectedPage) private var selectedTab: String = DisplayedContent.calendar.rawValue
 
   private static let settingsTab = "settings"
@@ -42,7 +30,7 @@ struct ContentView: View {
     // the app-wide settings. Vertical pages follow the Digital Crown.
     NavigationStack(path: $path) {
       TabView(selection: $selectedTab) {
-        ForEach(WidgetDefaultsStore.kinds, id: \.self) { kind in
+        ForEach(DisplayedContent.pages, id: \.self) { kind in
           widgetPage(kind)
             .tag(kind.rawValue)
         }
@@ -55,20 +43,16 @@ struct ContentView: View {
         path = []
         selectedTab = kind.rawValue
       }
-      .onAppear {
-        if let tab = WatchLaunchOptions.initialTab { selectedTab = tab }
-      }
+      .reloadsWidgetsOnSettingsChange()
       .navigationDestination(for: DisplayedContent.self) { kind in
-        WidgetDefaultsForm(kind: kind,
-                           scrollAnchor: WatchLaunchOptions.scrollAnchor,
-                           opensSelection: WatchLaunchOptions.opensSelection)
+        WidgetSettingsForm(kind: kind)
       }
     }
   }
 
   // MARK: Widget pages
 
-  /// The widget as App Defaults widgets draw it, with its options one tap away.
+  /// The widget as the watch face draws it, with its options one tap away.
   private func widgetPage(_ kind: DisplayedContent) -> some View {
     Group {
       if lacksAccess(kind) {
@@ -80,7 +64,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        WidgetPreviewView(config: WidgetConfig(content: kind, useDefaults: true))
+        WidgetPreviewView(config: WidgetConfig(content: kind))
           .scrollDisabled(true)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       }
@@ -144,21 +128,10 @@ struct ContentView: View {
           .listRowBackground(Color.clear)
           .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
       } footer: {
-        Text("Each page shows a widget as App Defaults widgets draw it. Tap the options button to change its defaults.")
+        Text("Each page shows a widget. Tap its options button to change what it includes.")
       }
 
-      Section("Display") {
-        DefaultFontSizePicker()
-          .pickerStyle(.navigationLink)
-        // The default wheel has no intrinsic height in a list row and
-        // collapsed to a sliver; a navigation-link row sizes itself.
-        Picker("Obfuscation", selection: obfuscation) {
-          ForEach(ObfuscationStyle.allCases) { style in
-            Text(style.displayName).tag(style)
-          }
-        }
-        .pickerStyle(.navigationLink)
-      }
+      AppearanceSettings()
 
       if needsCalendar || needsReminders || needsLocation {
         Section {
@@ -192,57 +165,22 @@ struct ContentView: View {
   }
 }
 
-/// DEBUG-only launch arguments that put the app on a given screen, since
-/// `simctl` cannot tap:
+/// DEBUG-only launch arguments, since `simctl` cannot tap:
 ///
-///     -watchTab calendar|reminders|timezones|weather|settings   start page
-///     -openWidgetDefaults calendar|reminders|timezones|weather
-///     -widgetDefaultsAnchor appearance    scroll the form to that section
-///                                         (or the home list to a kind's row)
-///     -widgetDefaultsSelection YES        open the kind's selection list
-///     -widgetDefaultsPatch '{"fontStyle":"serif"}'   merge into that kind's
-///                                         stored defaults before showing it
-///     -checkWidgetDefaults YES            run the resolver self-check and log it
+///     -watchSelectedPage calendar|reminders|timezones|weather|settings
+///     -openWidgetSettings calendar|reminders|timezones|weather
+///     -checkAppSettings YES     run the resolver self-check and log it
 ///
-/// Launch arguments land in UserDefaults' argument domain.
+/// Launch arguments land in UserDefaults' argument domain, so any key in
+/// `Keys` can be set the same way, such as `-defaultFontStyle serif`.
 enum WatchLaunchOptions {
 #if DEBUG
-  private static var arguments: UserDefaults { .standard }
-
-  static var openKind: DisplayedContent? {
-    arguments.string(forKey: "openWidgetDefaults").flatMap(DisplayedContent.init(rawValue:))
-  }
-  static var initialPath: [DisplayedContent] { openKind.map { [$0] } ?? [] }
-  static var initialTab: String? {
-    arguments.string(forKey: "watchTab") ?? openKind?.rawValue
-  }
-  static var scrollAnchor: String? { arguments.string(forKey: "widgetDefaultsAnchor") }
-  static var opensSelection: Bool { arguments.bool(forKey: "widgetDefaultsSelection") }
-
-  /// Runs before the first view is built.
-  static func applyAtLaunch() {
-    // Read from the raw arguments: the argument domain parses a value that
-    // starts with "{" as a property list, not a string.
-    let raw = ProcessInfo.processInfo.arguments
-    if let kind = openKind,
-       let flag = raw.firstIndex(of: "-widgetDefaultsPatch"), raw.indices.contains(flag + 1) {
-      WidgetDefaultsSelfCheck.patch(kind, json: raw[flag + 1])
-    }
-    if arguments.bool(forKey: "checkWidgetDefaults") {
-      let results = WidgetDefaultsSelfCheck.run()
-      for result in results {
-        widgetLog.notice("widget-defaults check \(result.passed ? "PASS" : "FAIL", privacy: .public): \(result.name, privacy: .public)")
-      }
-      let failed = results.filter { !$0.passed }.count
-      widgetLog.notice("widget-defaults check total: \(results.count - failed, privacy: .public) passed, \(failed, privacy: .public) failed")
-    }
+  static var initialPath: [DisplayedContent] {
+    UserDefaults.standard.string(forKey: "openWidgetSettings")
+      .flatMap(DisplayedContent.init(rawValue:)).map { [$0] } ?? []
   }
 #else
   static let initialPath: [DisplayedContent] = []
-  static let initialTab: String? = nil
-  static let scrollAnchor: String? = nil
-  static let opensSelection = false
-  static func applyAtLaunch() {}
 #endif
 }
 

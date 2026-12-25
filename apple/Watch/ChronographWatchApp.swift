@@ -3,7 +3,9 @@ import SwiftUI
 @main
 struct ChronographWatchApp: App {
   init() {
-    WatchLaunchOptions.applyAtLaunch()
+#if DEBUG
+    AppSettingsSelfCheck.runIfRequested()
+#endif
   }
 
   var body: some Scene {

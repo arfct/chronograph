@@ -129,8 +129,8 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				ChronographTabView.swift,
-				Settings/CalendarSettingsView.swift,
-				Settings/WidgetDefaultsView.swift,
+				Settings/AppearanceSettings.swift,
+				Settings/WidgetSettingsForm.swift,
 				WidgetPreviewView.swift,
 			);
 			target = 2C6BA32D2C1B6ABB00F22C21 /* Widget-ios */;
@@ -140,8 +140,8 @@
 			membershipExceptions = (
 				ChronographTabView.swift,
 				ClockWidget.swift,
-				Settings/CalendarSettingsView.swift,
-				Settings/WidgetDefaultsView.swift,
+				Settings/AppearanceSettings.swift,
+				Settings/WidgetSettingsForm.swift,
 				WidgetPreviewView.swift,
 			);
 			target = 2C6BA3142C1B6A9600F22C21 /* Widget-watch */;
@@ -151,8 +151,8 @@
 			membershipExceptions = (
 				ChronographTabView.swift,
 				ClockWidget.swift,
-				Settings/CalendarSettingsView.swift,
-				Settings/WidgetDefaultsView.swift,
+				Settings/AppearanceSettings.swift,
+				Settings/WidgetSettingsForm.swift,
 				WidgetPreviewView.swift,
 			);
 			target = 2C72C0702C3F857E00AB3A1A /* Widget-mac */;
