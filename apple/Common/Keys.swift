@@ -1,3 +1,4 @@
+import Foundation
 #if os(macOS)
 import Security
 #endif
@@ -27,29 +28,54 @@ struct Keys {
   static let obfuscation = "obfuscation"
   static let hideIntroduction = "hideIntroduction"
   static let defaultFontSize = "defaultFontSize"
+  static let defaultFontStyle = "defaultFontStyle"
+  static let defaultBackgroundColor = "defaultBackgroundColor"
+  static let defaultAccentColor = "defaultAccentColor"
 
-  static let fullBleed = "fullBleed"
   static let selectedTab = "selectedTab"
+  /// The Watch app's last visible page, kept in the app's own defaults.
+  static let watchSelectedPage = "watchSelectedPage"
   
   static let enabledCalendars = "enabledCalendars"
+  static let calendarFeatures = "calendarFeatures"
+  static let calendarShowColors = "calendarShowColors"
   static let enabledReminders = "enabledReminders"
   static let favoriteTimezones = "favoriteTimezones"
 
   // Weather
   static let weatherUseCurrentLocation = "weatherUseCurrentLocation"
+  static let weatherStyle = "weatherStyle"
   static let weatherZipCode = "weatherZipCode"
   static let cachedWeatherPrefix = "cachedWeather."
   static let geocodedZipPrefix = "geocodedZip."
   static let lastKnownLocation = "lastKnownLocation"
+
+  // Text
+  static let textAddress = "textAddress"
   
 }
 
 struct Values {
-  static let infoTab = "info"
-  static let settingsTab = "settings"
+  /// Settings was a tab, stored as "info"; it now opens over the tabs.
+  static let settingsTab = "info"
   static let calendarTab = "calendar"
   static let reminderTab = "reminder"
   static let timezoneTab = "timezone"
   static let weatherTab = "weather"
+  static let textTab = "text"
   
+}
+
+/// `chronograph://page/<kind>`: the Watch app page a widget tap opens.
+enum WatchPageLink {
+  static let scheme = "chronograph"
+
+  static func url(for kind: DisplayedContent) -> URL? {
+    URL(string: "\(scheme)://page/\(kind.rawValue)")
+  }
+
+  static func kind(from url: URL) -> DisplayedContent? {
+    guard url.scheme == scheme, url.host() == "page" else { return nil }
+    return DisplayedContent(rawValue: url.lastPathComponent)
+  }
 }

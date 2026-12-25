@@ -2,54 +2,53 @@ import SwiftUI
 import WidgetKit
 import AppIntents
 import EventKit
+
+/// A widget as the system draws it: its color fills the box to the rounded
+/// edge, its text is inset by the widget margins, and only whole rows show.
+/// The caller sets the size.
 struct WidgetPreviewView: View {
+#if os(watchOS)
+  static let cornerRadius: CGFloat = 12
+  static let margins: EdgeInsets? = nil
+#else
+  static let cornerRadius: CGFloat = 24
+  /// The system's default widget content margins.
+  static let margins: EdgeInsets? = EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
+#endif
+
   var config: WidgetConfig
   let kind: String = "calendar"
   var eventStore = EKEventStore()
   func reloadTimeline()  {
-    let key = reloadKey
+    generation += 1
+    let current = generation
     Task {
       let result = await TimelineEngine().timeline(config: config)
-      // A reload started by a notification can hold an older config than the
-      // one now on screen; drop its result rather than show stale rows.
-      if key == currentKey {
+      // A slow reload can finish after a newer one started with changed
+      // settings; drop its result rather than show stale rows.
+      if current == generation {
         timeline = result
       }
     }
   }
   @State private var timeline: Timeline<CalendarTimelineEntry>?
-  @State private var currentKey = ""
+  @State private var generation = 0
 
-  /// The parts of `config` the app can change while the preview is visible,
-  /// such as favorite time zones or the weather zip code.
-  private var reloadKey: String {
-    ([config.content.rawValue, config.weatherLocation]
-     + config.timezones.map(\.id)
-     + config.calendars.map(\.id)
-     + config.reminderLists.map(\.id)).joined(separator: "|")
-  }
   var body: some View {
-    ScrollView {
-      Group {
-        if let entry = timeline?.entries.first {
-          ChronographWidgetView(entry: entry)
-        } else {
-          Text("Loading...")
-        }
+    Group {
+      if let entry = timeline?.entries.first {
+        ChronographWidgetView(entry: entry, previewMargins: Self.margins)
+      } else {
+        ProgressView()
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
-      // Widget rows are drawn for widget-sized columns. On wide screens, like
-      // the unfolded iPhone Duo or an iPad, keep a centered column instead of
-      // stretching the rows edge to edge.
-      .frame(maxWidth: 480)
-      .frame(maxWidth: .infinity)
     }
-    .clipped()
-    .frame(maxWidth:.infinity)
-    
 #if !os(watchOS)
-    .padding(28)
+    // Stands in for the system background of a widget with no color.
+    .background(.fill.quaternary)
 #endif
-    
+    .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+
     .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged, object: eventStore)) {
       (output) in
       
@@ -65,8 +64,7 @@ struct WidgetPreviewView: View {
     .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
       reloadTimeline()
     }
-    .task(id: reloadKey) {
-      currentKey = reloadKey
+    .task(id: config.content) {
       reloadTimeline()
     }
     
@@ -75,7 +73,7 @@ struct WidgetPreviewView: View {
 
 #Preview("Calendar") {
   var testConfig: WidgetConfig {
-    var c = WidgetConfig.calendar
+    var c = WidgetConfig(content: .calendar)
     c.calendars = []
     c.fontStyle = .normal
     c.fontSize = .tiny
@@ -93,19 +91,19 @@ struct WidgetPreviewView: View {
 
 #Preview("Reminders", traits: .fixedLayout(width: 160, height: 160)) {
   VStack {
-    WidgetPreviewView(config: .calendar)
+    WidgetPreviewView(config: WidgetConfig(content: .calendar))
       .frame(minWidth:160, maxHeight: 160)
       .background(.regularMaterial)
       .padding()
-    WidgetPreviewView(config: .reminders)
+    WidgetPreviewView(config: WidgetConfig(content: .reminders))
       .frame(minWidth:160, maxHeight: 160)
       .background(.regularMaterial)
       .padding()
-    WidgetPreviewView(config: .timezones)
+    WidgetPreviewView(config: WidgetConfig(content: .timezones))
       .frame(minWidth:160, maxHeight: 160)
       .background(.regularMaterial)
       .padding()
-    WidgetPreviewView(config: .weatherCurrent)
+    WidgetPreviewView(config: WidgetConfig(content: .weather))
       .frame(minWidth:160, maxHeight: 160)
       .background(.regularMaterial)
       .padding()

@@ -6,7 +6,10 @@ import EventKit
 
 struct ChronographWidgetView : View {
   @Environment(\.colorScheme) var colorScheme
-  @Environment(\.widgetContentMargins) var margins
+  @Environment(\.widgetContentMargins) private var widgetMargins
+  /// Set by the in-app preview: outside a widget the system margins are zero.
+  private let previewMargins: EdgeInsets?
+  private var margins: EdgeInsets { previewMargins ?? widgetMargins }
   @Environment(\.widgetRenderingMode) var widgetRenderingMode
   @Environment(\.showsWidgetContainerBackground) var showsWidgetContainerBackground
   @Environment(\.widgetFamily) var widgetFamily
@@ -43,10 +46,11 @@ struct ChronographWidgetView : View {
   }
   
   // MARK: init
-  init(entry: CalendarTimelineEntry) {
+  init(entry: CalendarTimelineEntry, previewMargins: EdgeInsets? = nil) {
     self.entry = entry
+    self.previewMargins = previewMargins
     self.context = entry.context
-    let resolvedSize = entry.config.fontSize.resolved
+    let resolvedSize = entry.config.fontSize
     self.textStyle = FontSize.caseSize[resolvedSize] ?? .body
     
     let widgetFamily = context?.family
@@ -198,6 +202,10 @@ struct ChronographWidgetView : View {
     }
     
       .containerBackground(.clear, for: .widget)
+#if os(watchOS)
+      // Tapping a watch widget opens the app on that widget kind's page.
+      .widgetURL(WatchPageLink.url(for: entry.config.content))
+#endif
   }
 
   // MARK: row packing
@@ -216,9 +224,7 @@ struct ChronographWidgetView : View {
   /// back into @State is what blanked widgets before 01962c3.
   private func fittedItems(_ items: [EventEntry], available: CGFloat, width: CGFloat,
                            config row: RowViewConfig) -> [EventEntry] {
-    // The in-app preview hosts this view in a ScrollView, which proposes no
-    // height, so the GeometryReader collapses to its 10pt default. There is no
-    // budget to pack against then; show the page as before.
+    // Without room for one row there is no budget to pack against.
     guard available >= row.lineHeight else { return items }
     var used: CGFloat = 0
     var kept: [EventEntry] = []
@@ -250,7 +256,7 @@ struct ChronographWidgetView : View {
       return heightIsLimited ? line : line + line / 2 + line / 8
     case "error":
       return line * 1.5
-    case "free", "timezone":
+    case "free", "timezone", "text", "textHeading":
       return line
     default:
       guard item.item is EKEvent else { return line }
@@ -321,6 +327,7 @@ struct ChronographWidgetView : View {
 
   private func rowStack(_ items: [EventEntry], config row: RowViewConfig) -> some View {
     let content = entry.config.content
+    let showsTime = items.contains { $0.type == "text" && $0.startDate != nil }
     return VStack(spacing: 0) {
       ForEach(items, id: \.self) { entry in
         if let event = entry.item as? EKEvent {
@@ -340,6 +347,8 @@ struct ChronographWidgetView : View {
           FreeRowView(entry: entry, config: row)
         } else if entry.type == "timezone" {
           TimeZoneRowView(entry: entry, config: row)
+        } else if entry.type == "text" || entry.type == "textHeading" {
+          TextRowView(entry: entry, config: row, showsTime: showsTime)
         } else if let weather = entry.weather {
           CurrentWeatherRowView(entry: entry, weather: weather, config: row)
         } else if let forecast = entry.hourForecast {
@@ -376,6 +385,13 @@ let widgetFamilies: [WidgetFamily] = [
   .systemLarge,
   .systemExtraLarge
 ] + (extraLargePortraitFamily.map { [$0] } ?? [])
+
+/// Sizes every widget supports but the Home Screen gallery should not lead with.
+let homeScreenDisfavoredFamilies: [WidgetFamily] = [
+  .systemSmall,
+  .systemLarge,
+  .systemExtraLarge
+] + (extraLargePortraitFamily.map { [$0] } ?? [])
 #elseif os(macOS)
 let widgetFamilies: [WidgetFamily] = [
   .systemSmall,
@@ -402,7 +418,7 @@ struct ChronographWidget: Widget {
 //      .description("A text view of events or reminders")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
-      .disfavoredLocations([.homeScreen], for: [.systemSmall, .systemLarge, .systemExtraLarge])
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
 #endif
   }
 }
@@ -421,7 +437,7 @@ struct RemindersWidget: Widget {
 //      .description("A text view of events or reminders")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
-      .disfavoredLocations([.homeScreen], for: [.systemSmall, .systemLarge, .systemExtraLarge])
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
 #endif
   }
 }
@@ -440,7 +456,7 @@ struct TimezonesWidget: Widget {
 //      .description("A text view of timezones")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
-      .disfavoredLocations([.homeScreen], for: [.systemSmall, .systemLarge, .systemExtraLarge] + (extraLargePortraitFamily.map { [$0] } ?? []))
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
 #endif
   }
 }
@@ -459,7 +475,25 @@ struct WeatherWidget: Widget {
 //      .description("A text view of weather")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
-      .disfavoredLocations([.homeScreen], for: [.systemSmall, .systemLarge, .systemExtraLarge])
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
+#endif
+  }
+}
+
+struct TextWidget: Widget {
+  let kind: String = "text"
+  var body: some WidgetConfiguration {
+    AppIntentConfiguration(
+      kind: kind,
+      intent: TextWidgetIntent.self,
+      provider: ChronographTimelineProvider<TextWidgetIntent>()) {
+        ChronographWidgetView(entry: $0)
+      }
+      .contentMarginsDisabled()
+      .configurationDisplayName("Text")
+      .supportedFamilies(widgetFamilies)
+#if os(iOS)
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
 #endif
   }
 }

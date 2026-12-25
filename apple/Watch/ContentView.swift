@@ -4,109 +4,183 @@ import AppIntents
 import EventKit
 
 struct ContentView: View {
-  @AppStorage(Keys.brailleMode, store: UserDefaults(suiteName: Keys.suiteName))
-  private var legacyBrailleMode = false
-  @AppStorage(Keys.obfuscation, store: UserDefaults(suiteName: Keys.suiteName))
-  private var obfuscationRaw = ""
-
-  private var obfuscation: Binding<ObfuscationStyle> {
-    Binding(
-      get: { ObfuscationStyle.resolve(rawValue: obfuscationRaw, legacyBrailleMode: legacyBrailleMode) },
-      set: { obfuscationRaw = $0.rawValue }
-    )
-  }
-
   private let eventStore = EKEventStore()
   /// Held for the life of the view: a location prompt is dropped if its
   /// manager is released before the user answers.
   @State private var locationManager = LocationManager()
   /// Bumped after a permission prompt so the body re-reads the status.
   @State private var accessRefresh = 0
+  /// The widget kinds pushed onto the stack; DEBUG launch arguments can
+  /// start on one.
+  @State private var path: [DisplayedContent] = WatchLaunchOptions.initialPath
+  /// The visible page: a widget kind's raw value, or `settingsTab`. Kept
+  /// across launches; a widget tap replaces it.
+  @AppStorage(Keys.watchSelectedPage) private var selectedTab: String = DisplayedContent.calendar.rawValue
+
+  private static let settingsTab = "settings"
+
+  private var needsCalendar: Bool { EKEventStore.authorizationStatus(for: .event) != .fullAccess }
+  private var needsReminders: Bool { EKEventStore.authorizationStatus(for: .reminder) != .fullAccess }
+  private var needsLocation: Bool { !locationManager.isAuthorized }
 
   var body: some View {
     let _ = accessRefresh
 
-    NavigationStack {
-    ScrollView {
-      
-      VStack {
-       
-        
-      Image("Wordmark")
-        .resizable()
-        .aspectRatio(contentMode: .fit)
-        .padding(.top, 40)
-        .padding(.leading, 20)
-        .padding(.trailing, 60)
-      
-      
-      Text("A large widget for the modular watch face")
-        .frame(maxWidth:.infinity)
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+    // One page per widget kind, as the iOS app has one tab per widget, then
+    // the app-wide settings. Vertical pages follow the Digital Crown.
+    NavigationStack(path: $path) {
+      TabView(selection: $selectedTab) {
+        ForEach(DisplayedContent.pages, id: \.self) { kind in
+          widgetPage(kind)
+            .tag(kind.rawValue)
+        }
+        settingsPage
+          .tag(Self.settingsTab)
       }
-      .padding(.bottom, 16)
-      .background(.white.opacity(0.1))
-      
-      // The default wheel has no intrinsic height inside a ScrollView and
-      // collapsed to a sliver; a navigation-link row sizes itself.
-      Picker("Obfuscation", selection: obfuscation) {
-        ForEach(ObfuscationStyle.allCases) { style in
-          Text(style.displayName).tag(style)
-        }
+      .tabViewStyle(.verticalPage)
+      .onOpenURL { url in
+        guard let kind = WatchPageLink.kind(from: url) else { return }
+        path = []
+        selectedTab = kind.rawValue
       }
-      .pickerStyle(.navigationLink)
-      .padding(.horizontal)
-      
-      VStack(spacing:10) {
-        if EKEventStore.authorizationStatus(for: .event) == .fullAccess {
-          WidgetPreviewView(config: .calendar)
-            .frame(minHeight: 600)
-        } else {
-          Button(action: {
-            Task {
-              _ = try? await eventStore.requestFullAccessToEvents()
-              accessRefresh += 1
-            }
-          }) {
-            Label("Enable Calendar Access", systemImage: "lock")
-          }
-        }
-        Divider()
-          .padding(.leading, 36)
-        if EKEventStore.authorizationStatus(for: .reminder) == .fullAccess {
-          
-          WidgetPreviewView(config: .reminders)
-            .frame(minHeight: 100)
-            .listRowBackground(Color.clear)
-        } else {
-          Button(action: {
-            Task {
-              _ = try? await eventStore.requestFullAccessToReminders()
-              accessRefresh += 1
-            }
-          }) {
-            Label("Enable Reminders Access", systemImage: "lock")
-          }
-        }
-        if !locationManager.isAuthorized {
-          Divider()
-            .padding(.leading, 36)
-          Button(action: {
-            locationManager.onAuthorizationChange = { accessRefresh += 1 }
-            locationManager.checkAuthorization()
-          }) {
-            Label("Enable Location", systemImage: "location")
-          }
-          Text("For local weather in the widget")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        }
-      }.padding(.vertical)
-    }
-      .edgesIgnoringSafeArea(.all)
+      .reloadsWidgetsOnSettingsChange()
+      .navigationDestination(for: DisplayedContent.self) { kind in
+        WidgetSettingsForm(kind: kind)
+      }
     }
   }
+
+  // MARK: Widget pages
+
+  /// The widget as the watch face draws it, with its options one tap away.
+  private func widgetPage(_ kind: DisplayedContent) -> some View {
+    Group {
+      if lacksAccess(kind) {
+        VStack(spacing: 8) {
+          Image(systemName: kind.systemImage)
+            .font(.title2)
+            .foregroundStyle(.secondary)
+          if kind == .calendar { calendarAccessButton } else { remindersAccessButton }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        WidgetPreviewView(config: WidgetConfig(content: kind))
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      }
+    }
+    .navigationTitle(kind.displayName)
+    .toolbar {
+      // The page indicator is dots only, so the page's icon sits in the bar,
+      // in the filled variant the iOS app uses for the selected tab.
+      ToolbarItem(placement: .topBarLeading) {
+        Image(systemName: kind.systemImage)
+          .symbolVariant(.fill)
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      }
+      ToolbarItem(placement: .topBarTrailing) {
+        NavigationLink(value: kind) {
+          Image(systemName: "slider.horizontal.3")
+            .accessibilityLabel("\(kind.displayName) Options")
+        }
+      }
+    }
+  }
+
+  /// Calendar and Reminders pages show their permission button in place of
+  /// an empty preview.
+  private func lacksAccess(_ kind: DisplayedContent) -> Bool {
+    (kind == .calendar && needsCalendar) || (kind == .reminders && needsReminders)
+  }
+
+  private var calendarAccessButton: some View {
+    Button {
+      Task {
+        _ = try? await eventStore.requestFullAccessToEvents()
+        accessRefresh += 1
+      }
+    } label: {
+      Label("Enable Calendar Access", systemImage: "lock")
+    }
+  }
+
+  private var remindersAccessButton: some View {
+    Button {
+      Task {
+        _ = try? await eventStore.requestFullAccessToReminders()
+        accessRefresh += 1
+      }
+    } label: {
+      Label("Enable Reminders Access", systemImage: "lock")
+    }
+  }
+
+  // MARK: Settings page
+
+  private var settingsPage: some View {
+    List {
+      Section {
+        Image("Wordmark")
+          .resizable()
+          .aspectRatio(contentMode: .fit)
+          .padding(.trailing, 50)
+          .listRowBackground(Color.clear)
+          .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+      } footer: {
+        Text("Each page shows a widget. Tap its options button to change what it includes.")
+      }
+
+      AppearanceSettings()
+
+      if needsCalendar || needsReminders || needsLocation {
+        Section {
+          if needsCalendar { calendarAccessButton }
+          if needsReminders { remindersAccessButton }
+          if needsLocation {
+            Button {
+              locationManager.onAuthorizationChange = { accessRefresh += 1 }
+              locationManager.checkAuthorization()
+            } label: {
+              Label("Enable Location", systemImage: "location")
+            }
+          }
+        } header: {
+          Text("Access")
+        } footer: {
+          if needsLocation {
+            Text("Location is for local weather in the widget")
+          }
+        }
+      }
+    }
+    .navigationTitle("Settings")
+    .toolbar {
+      ToolbarItem(placement: .topBarLeading) {
+        Image(systemName: "gearshape.fill")
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      }
+    }
+  }
+}
+
+/// DEBUG-only launch arguments, since `simctl` cannot tap:
+///
+///     -watchSelectedPage calendar|reminders|timezones|weather|text|settings
+///     -openWidgetSettings calendar|reminders|timezones|weather|text
+///     -checkAppSettings YES     run the resolver self-check and log it
+///
+/// Launch arguments land in UserDefaults' argument domain, so any key in
+/// `Keys` can be set the same way, such as `-defaultFontStyle serif`.
+enum WatchLaunchOptions {
+#if DEBUG
+  static var initialPath: [DisplayedContent] {
+    UserDefaults.standard.string(forKey: "openWidgetSettings")
+      .flatMap(DisplayedContent.init(rawValue:)).map { [$0] } ?? []
+  }
+#else
+  static let initialPath: [DisplayedContent] = []
+#endif
 }
 
 #Preview {

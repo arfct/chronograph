@@ -11,38 +11,19 @@ struct ChronographTabView: View {
   @State var remindersAccessGranted: Bool = false
   @State var eventsAccessGranted: Bool = false
   @State var reloadDate: Date = Date()
-  @AppStorage(Keys.hideIntroduction, store: UserDefaults(suiteName: Keys.suiteName)) private var hideIntroduction = false
-  
   @AppStorage(Keys.selectedTab) private var selectedTab: String = Values.calendarTab
 
   @AppStorage(Keys.weatherUseCurrentLocation, store: UserDefaults(suiteName: Keys.suiteName))
   private var weatherUseCurrentLocation = true
   @AppStorage(Keys.weatherZipCode, store: UserDefaults(suiteName: Keys.suiteName))
   private var weatherZipCode = ""
-  @AppStorage(Keys.favoriteTimezones, store: UserDefaults(suiteName: Keys.suiteName))
-  private var favoriteTimezones: [String] = []
-
-  private var weatherPreviewConfig: WidgetConfig {
-    var config = WidgetConfig.weatherCurrent
-    if !weatherUseCurrentLocation {
-      config.weatherLocation = weatherZipCode.trimmingCharacters(in: .whitespaces)
-    }
-    return config
-  }
-
-  private var timezonesPreviewConfig: WidgetConfig {
-    var config = WidgetConfig.timezones
-    let favorites = favoriteTimezones.compactMap { TimeZone(identifier: $0) }
-    if !favorites.isEmpty {
-      config.timezones = favorites.map { TimeZoneSelectionEntity.with(timeZone: $0) }
-    }
-    return config
-  }
 
   @State var calendarSettingsVisible: Bool = false
   @State var reminderSettingsVisible: Bool = false
   @State var timezoneSettingsVisible: Bool = false
   @State var weatherSettingsVisible: Bool = false
+  @State var textSettingsVisible: Bool = false
+  @State private var appSettingsVisible = false
   
   private func checkRemindersAccess(interactive: Bool = false) async {
     do {
@@ -100,12 +81,7 @@ struct ChronographTabView: View {
   
   private var enableLocationButton: some View {
     Button {
-      // Prompts (or opens Settings when already denied). The system alert
-      // takes the scene inactive, so the body re-reads the real status once
-      // the user has answered. macOS shows the prompt without changing the
-      // scene phase, so the delegate callback triggers the re-read there.
-      locationManager.onAuthorizationChange = { reloadDate = Date() }
-      locationManager.checkAuthorization()
+      requestLocation()
     } label: {
       Label("Enable Location", systemImage: "map")
         .font(.title2)
@@ -114,7 +90,33 @@ struct ChronographTabView: View {
     .buttonStyle(.borderedProminent)
     .frame(maxWidth: .infinity)
   }
-  
+
+  /// A permission button in place of a preview, with Settings still in reach.
+  private func accessTab(@ViewBuilder _ content: () -> some View) -> some View {
+    NavigationStack {
+      content()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toolbar { settingsButton }
+    }
+  }
+
+  /// On every tab rather than a tab of its own: iPhone shows five tabs, one
+  /// per widget type, and puts the rest behind "More".
+  private var settingsButton: some ToolbarContent {
+    ToolbarItem(placement: .navigation) {
+      Button("Settings", systemImage: "gearshape") { appSettingsVisible = true }
+    }
+  }
+
+  private func requestLocation() {
+    // Prompts (or opens Settings when already denied). The system alert
+    // takes the scene inactive, so the body re-reads the real status once
+    // the user has answered. macOS shows the prompt without changing the
+    // scene phase, so the delegate callback triggers the re-read there.
+    locationManager.onAuthorizationChange = { reloadDate = Date() }
+    locationManager.checkAuthorization()
+  }
+
 #if DEBUG && !os(watchOS)
   /// Seeds through EventKit and nudges WidgetKit so the home-screen widget
   /// re-renders without waiting for its normal refresh.
@@ -131,16 +133,21 @@ struct ChronographTabView: View {
   }
 #endif
 
-  /// A widget preview with a settings button that opens `settings` in a sheet.
+  /// A widget as one with no options of its own draws it, with a button for
+  /// what that widget type shows.
   /// `sampleData` adds the DEBUG-only seeding menu; see SampleCalendar.
-  private func previewTab<Settings: View>(config: WidgetConfig,
-                                          settingsVisible: Binding<Bool>,
-                                          sampleData: Bool = false,
-                                          @ViewBuilder settings: @escaping () -> Settings) -> some View {
+  private func previewTab(_ kind: DisplayedContent,
+                          settingsVisible: Binding<Bool>,
+                          sampleData: Bool = false) -> some View {
     NavigationStack {
-      WidgetPreviewView(config: config)
-        .background(.regularMaterial)
+      WidgetPreviewView(config: WidgetConfig(content: kind))
+        // Rows are drawn for widget-sized columns. On wide screens, like the
+        // unfolded iPhone Duo or an iPad, keep a centered column.
+        .frame(maxWidth: 480)
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .toolbar {
+          settingsButton
           ToolbarItemGroup(placement: .primaryAction) {
             #if DEBUG && !os(watchOS)
             // Widget layout can only be judged against real rows, and there
@@ -161,14 +168,62 @@ struct ChronographTabView: View {
             Button(action: {
               settingsVisible.wrappedValue.toggle()
             }) {
-              Label("Settings", systemImage: "ellipsis")
+              Label("\(kind.displayName) Options", systemImage: "slider.horizontal.3")
             }
           }
         }
-        .sheet(isPresented: settingsVisible, content: settings)
+        .sheet(isPresented: settingsVisible) {
+          WidgetSettingsForm(kind: kind).settingsSheetChrome()
+        }
     }
   }
   
+  /// What applies to every widget type, with a preview because the changes are
+  /// visual. Calendar draws the accent; without access to it, Time Zones needs
+  /// no permission.
+  private func settingsForm(needsCalendar: Bool, needsReminders: Bool, needsLocation: Bool) -> some View {
+    Form {
+      Section {
+        VStack(alignment: .leading, spacing: 10) {
+          Image("Wordmark")
+          Text("Simple text-based widgets. Each tab shows a widget and what it includes. Add widgets from the home screen.")
+            .foregroundStyle(.secondary)
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
+      }
+
+      if needsCalendar || needsReminders || needsLocation {
+        Section("Access") {
+          if needsCalendar {
+            Button("Enable Calendar", systemImage: "calendar") {
+              Task { await checkEventsAccess(interactive: true) }
+            }
+          }
+          if needsReminders {
+            Button("Enable Reminders", systemImage: "checkmark.circle") {
+              Task { await checkRemindersAccess(interactive: true) }
+            }
+          }
+          if needsLocation {
+            Button("Enable Location", systemImage: "map") { requestLocation() }
+          }
+        }
+      }
+
+      Section("Preview") {
+        WidgetPreviewView(config: WidgetConfig(content: needsCalendar ? .timezones : .calendar))
+          // About the height of a medium widget.
+          .frame(height: 170)
+          .listRowInsets(EdgeInsets())
+          .listRowBackground(Color.clear)
+      }
+
+      AppearanceSettings()
+    }
+    .navigationTitle("Settings")
+  }
+
   var body: some View {
     let eventsAccessible = eventsAccessGranted || EKEventStore.authorizationStatus(for: .event) == .fullAccess
     let remindersAccessible = remindersAccessGranted || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
@@ -178,60 +233,11 @@ struct ChronographTabView: View {
     
     TabView(selection:$selectedTab) {
       
-      Tab(value:Values.infoTab) {
-        VStack {
-          
-          VStack(alignment: .leading, spacing:10) {
-            Image("Wordmark")
-            Text("A simple text-based widget for reminders and calendars. Each widget can customize the visible items and style.\n\nPreview the items that will be displayed using the tabs. Add widgets from the home screen.")
-              .font(.body)
-              .foregroundStyle(.secondary)
-            
-            VStack(alignment: .center) {
-              
-              if !eventsAccessible {
-                enableCalendarButton
-              }
-              
-              if !remindersAccessible {
-                enableRemindersButton
-              }
-              
-              if !locationAccessible {
-                enableLocationButton
-              }
-            }
-            .padding(.top, 10)
-            .frame(maxWidth: .infinity, alignment:.center)
-          }
-          .padding(.top,32)
-          .padding(.bottom, 10)
-          .padding()
-          
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment:.top)
-          .refreshable {
-            reloadDate = Date()
-          }
-          
-        }
-        .padding()
-        .background(.regularMaterial)
-        .frame(maxWidth: .infinity)
-      } label: {
-        Image(systemName: "info.circle")
-          .environment(\.symbolVariants, selectedTab == Values.infoTab ? .fill : .none)
-        
-      }
-      
       Tab(value:Values.calendarTab) {
         if (eventsAccessGranted || EKEventStore.authorizationStatus(for: .event) == .fullAccess) {
-          previewTab(config: .appCombo, settingsVisible: $calendarSettingsVisible,
-                     sampleData: true) {
-            CalendarSettingsView()
-              .settingsSheetChrome("Calendar")
-          }
+          previewTab(.calendar, settingsVisible: $calendarSettingsVisible, sampleData: true)
         } else {
-          enableCalendarButton
+          accessTab { enableCalendarButton }
         }
       } label: {
         Image(systemName: "31.square")
@@ -240,12 +246,9 @@ struct ChronographTabView: View {
       
       Tab(value: Values.reminderTab) {
         if (remindersAccessGranted || EKEventStore.authorizationStatus(for: .reminder) == .fullAccess) {
-          previewTab(config: .reminders, settingsVisible: $reminderSettingsVisible) {
-            RemindersSettingsView()
-              .settingsSheetChrome("Reminders")
-          }
+          previewTab(.reminders, settingsVisible: $reminderSettingsVisible)
         } else {
-          enableRemindersButton
+          accessTab { enableRemindersButton }
         }
       } label: {
         Image(systemName: "checkmark.circle")
@@ -253,10 +256,7 @@ struct ChronographTabView: View {
       }
       
       Tab(value:Values.timezoneTab) {
-        previewTab(config: timezonesPreviewConfig, settingsVisible: $timezoneSettingsVisible) {
-          TimezonesSettingsView()
-            .settingsSheetChrome("Time Zones")
-        }
+        previewTab(.timezones, settingsVisible: $timezoneSettingsVisible)
       } label: {
         Image(systemName: "globe.americas")
           .environment(\.symbolVariants, selectedTab == Values.timezoneTab ? .fill : .none)
@@ -265,34 +265,52 @@ struct ChronographTabView: View {
       Tab(value:Values.weatherTab) {
         let hasFixedLocation = !weatherUseCurrentLocation && !weatherZipCode.isEmpty
         if locationAccessible || hasFixedLocation {
-          previewTab(config: weatherPreviewConfig, settingsVisible: $weatherSettingsVisible) {
-            WeatherSettingsView()
-              .settingsSheetChrome("Weather")
-          }
+          previewTab(.weather, settingsVisible: $weatherSettingsVisible)
         } else {
-          VStack(spacing: 16) {
-            enableLocationButton
-            Button("Use a Zip Code Instead") {
-              // Open straight to the zip field rather than a toggle the user
-              // has to find first.
-              weatherUseCurrentLocation = false
-              weatherSettingsVisible = true
+          accessTab {
+            VStack(spacing: 16) {
+              enableLocationButton
+              Button("Use a Zip Code Instead") {
+                // Open straight to the zip field rather than a toggle the user
+                // has to find first.
+                weatherUseCurrentLocation = false
+                weatherSettingsVisible = true
+              }
             }
           }
           .sheet(isPresented: $weatherSettingsVisible) {
-            WeatherSettingsView()
-              .settingsSheetChrome("Weather")
+            WidgetSettingsForm(kind: .weather).settingsSheetChrome()
           }
         }
       } label: {
         Image(systemName: "cloud.sun")
           .environment(\.symbolVariants, selectedTab == Values.weatherTab ? .fill : .none)
       }
+
+      Tab(value: Values.textTab) {
+        previewTab(.text, settingsVisible: $textSettingsVisible)
+      } label: {
+        Image(systemName: DisplayedContent.text.systemImage)
+      }
     }
+    .sheet(isPresented: $appSettingsVisible) {
+      settingsForm(needsCalendar: !eventsAccessible,
+                   needsReminders: !remindersAccessible,
+                   needsLocation: !locationAccessible)
+        .settingsSheetChrome(detents: [.large])
+    }
+    .onAppear {
+      if selectedTab == Values.settingsTab {
+        selectedTab = Values.calendarTab
+        appSettingsVisible = true
+      }
+    }
+    .reloadsWidgetsOnSettingsChange()
 #if DEBUG && !os(watchOS)
     // `-seedSampleEvents YES` seeds on launch, for headless simulator checks
     // where the toolbar menu cannot be tapped.
     .task {
+      AppSettingsSelfCheck.runIfRequested()
       if UserDefaults.standard.bool(forKey: "seedSampleEvents") {
         seedSampleEvents()
       }
@@ -304,6 +322,7 @@ struct ChronographTabView: View {
         case Values.reminderTab: reminderSettingsVisible = true
         case Values.timezoneTab: timezoneSettingsVisible = true
         case Values.weatherTab: weatherSettingsVisible = true
+        case Values.textTab: textSettingsVisible = true
         default: break
         }
       }
@@ -323,21 +342,21 @@ struct ChronographTabView: View {
 
 
 extension View {
-  /// Title, Done button, and detents shared by every settings sheet. The
+  /// Done button and detents shared by every settings sheet. The
   /// settings views stay chrome-free so they can be hosted anywhere.
-  func settingsSheetChrome(_ title: String) -> some View {
-    modifier(SettingsSheetChrome(title: title))
+  func settingsSheetChrome(detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
+    modifier(SettingsSheetChrome(detents: detents))
   }
 }
 
 private struct SettingsSheetChrome: ViewModifier {
-  let title: String
+  let detents: Set<PresentationDetent>
   @Environment(\.dismiss) private var dismiss
 
   func body(content: Content) -> some View {
     NavigationStack {
       content
-        .navigationTitle(title)
+        .formStyle(.grouped)
 #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
 #endif
@@ -349,7 +368,10 @@ private struct SettingsSheetChrome: ViewModifier {
     }
     // Medium keeps the preview visible behind the sheet on phones and the
     // folded iPhone Duo; regular-width screens present a form sheet instead.
-    .presentationDetents([.medium, .large])
+    .presentationDetents(detents)
+#if os(macOS)
+    .frame(minWidth: 380, minHeight: 460)
+#endif
   }
 }
 

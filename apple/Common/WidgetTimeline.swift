@@ -24,12 +24,6 @@ struct TimelineEngine {
   @AppStorage("state")
   private var state = false
 
-  @AppStorage(Keys.enabledCalendars, store: UserDefaults(suiteName: Keys.suiteName))
-  private var selectedCalendarIds: [String] = []
-
-  @AppStorage(Keys.enabledReminders, store: UserDefaults(suiteName: Keys.suiteName))
-  private var selectedReminderIds: [String] = []
-
   var weatherManager = WeatherLocationManager()
   var eventStore = EKEventStore()
   func placeholderEntry(context: TimelineProviderContext?) -> CalendarTimelineEntry {
@@ -38,7 +32,7 @@ struct TimelineEngine {
     item.title = "Calendar Event"
     item.startDate = Date()
 
-    return CalendarTimelineEntry(date: Date(), config: WidgetConfig.calendar, events: [
+    return CalendarTimelineEntry(date: Date(), config: WidgetConfig(content: .calendar).resolved(), events: [
       EventEntry(id: "", title: "Today"),
       EventEntry(id: "", item: item),
       EventEntry(id: "", item: item),
@@ -284,10 +278,7 @@ struct TimelineEngine {
   private func buildReminderEntries(config: WidgetConfig, reminders: [EKReminder]) -> [EventEntry] {
     guard config.content == .reminders else { return [] }
 
-    var reminderIDs = config.reminderLists.map({$0.id})
-    if (reminderIDs.count == 0) {
-      reminderIDs = selectedReminderIds
-    }
+    let reminderIDs = config.reminderLists.map({$0.id})
     let calendars: [EKCalendar] = reminderIDs.compactMap({eventStore.calendar(withIdentifier: $0)})
 
     let sortedReminders = reminders.sorted(by: compareReminders)
@@ -447,7 +438,33 @@ struct TimelineEngine {
     return calendarEntries
   }
 
-  func timeline(config: WidgetConfig, context: TimelineProviderContext? = nil) async -> Timeline<CalendarTimelineEntry> {
+  private func buildTextEntries(config: WidgetConfig, now: Date) async -> [EventEntry] {
+    guard !config.textAddress.isEmpty else {
+      return [EventEntry(type: "error", title: "Set an address in the app or this widget")]
+    }
+    switch await TextSource.load(config.textAddress) {
+    case .failure(let failure):
+      return [EventEntry(type: "error", title: failure.message)]
+    case .success(let content):
+      var entries = content.items.map { item in
+        EventEntry(type: item.heading ? "textHeading" : "text", title: item.text,
+                   startDate: item.start, endDate: item.end, url: item.url,
+                   removeIfOrphaned: item.heading)
+      }
+      // Rows from an earlier load say so once they are an hour old.
+      if now.timeIntervalSince(content.fetched) > 60 * 60 {
+        let time = content.fetched.formatted(.relative(presentation: .named))
+        entries.insert(EventEntry(type: "textHeading", title: "Last updated \(time)"), at: 0)
+      }
+      return entries
+    }
+  }
+
+  func timeline(config unresolved: WidgetConfig, context: TimelineProviderContext? = nil) async -> Timeline<CalendarTimelineEntry> {
+
+    // Options a widget leaves to the app are filled in here, so everything
+    // below and every view sees plain values.
+    let config = unresolved.resolved()
 
     let now = Date()
 
@@ -551,6 +568,10 @@ struct TimelineEngine {
     }
 
 
+    if config.content == .text {
+      calendarEntries = await buildTextEntries(config: config, now: now)
+    }
+
     let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: now)
 
     let fullMinuteDate = calendar.date(from: components)!
@@ -591,10 +612,7 @@ struct TimelineEngine {
   private func fetchReminders(config: WidgetConfig, startDate: Date, endDate: Date) async -> [EKReminder] {
     guard config.content == .reminders else { return [] }
 
-    var reminderIDs = config.reminderLists.map({$0.id})
-    if (reminderIDs.count == 0) {
-      reminderIDs = selectedReminderIds
-    }
+    let reminderIDs = config.reminderLists.map({$0.id})
     let calendars: [EKCalendar] = reminderIDs.compactMap({eventStore.calendar(withIdentifier: $0)})
     let reminderPredicate = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: calendars)
 
@@ -620,10 +638,7 @@ struct TimelineEngine {
   private func fetchEvents(config: WidgetConfig, startDate: Date, endDate: Date) async -> [EKEvent] {
     guard config.content == .calendar else { return [] }
 
-    var calendarIDs = config.calendars.map({$0.id})
-    if (calendarIDs.count == 0) {
-      calendarIDs = selectedCalendarIds
-    }
+    let calendarIDs = config.calendars.map({$0.id})
 
     let calendars: [EKCalendar] = calendarIDs.compactMap({eventStore.calendar(withIdentifier: $0)})
 
@@ -634,9 +649,30 @@ struct TimelineEngine {
 
 }
 
+/// Each widget type has its own intent, so people add and set them up
+/// independently. App Intents reads `@Parameter` from each struct's own source,
+/// so the shared options are declared in each one; what they do is here.
 protocol ChronographWidgetIntent: WidgetConfigurationIntent {
+  var fontStyle: FontStyle { get }
+  var fontSize: FontSize { get }
+  var backgroundColor: String { get }
+  var accentColor: String { get }
+  var fullBleed: Bool { get }
   var widgetConfig: WidgetConfig { get }
   static var recommendedIntents: [(intent: Self, description: String)] { get }
+}
+
+extension ChronographWidgetIntent {
+  /// A config with the options every widget type has filled in.
+  func sharedConfig(_ content: DisplayedContent) -> WidgetConfig {
+    var config = WidgetConfig(content: content)
+    config.fontStyle = fontStyle
+    config.fontSize = fontSize
+    config.backgroundColor = backgroundColor
+    config.accentColor = accentColor
+    config.viewOptions = fullBleed ? [.fullBleed] : []
+    return config
+  }
 }
 
 struct ChronographTimelineProvider<Intent: ChronographWidgetIntent>: AppIntentTimelineProvider {
