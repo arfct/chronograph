@@ -382,6 +382,13 @@ let widgetFamilies: [WidgetFamily] = [
   .systemLarge,
   .systemExtraLarge
 ] + (extraLargePortraitFamily.map { [$0] } ?? [])
+
+/// Sizes every widget supports but the Home Screen gallery should not lead with.
+let homeScreenDisfavoredFamilies: [WidgetFamily] = [
+  .systemSmall,
+  .systemLarge,
+  .systemExtraLarge
+] + (extraLargePortraitFamily.map { [$0] } ?? [])
 #elseif os(macOS)
 let widgetFamilies: [WidgetFamily] = [
   .systemSmall,
@@ -408,7 +415,7 @@ struct ChronographWidget: Widget {
 //      .description("A text view of events or reminders")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
-      .disfavoredLocations([.homeScreen], for: [.systemSmall, .systemLarge, .systemExtraLarge])
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
 #endif
   }
 }
@@ -427,7 +434,7 @@ struct RemindersWidget: Widget {
 //      .description("A text view of events or reminders")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
-      .disfavoredLocations([.homeScreen], for: [.systemSmall, .systemLarge, .systemExtraLarge])
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
 #endif
   }
 }
@@ -446,7 +453,7 @@ struct TimezonesWidget: Widget {
 //      .description("A text view of timezones")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
-      .disfavoredLocations([.homeScreen], for: [.systemSmall, .systemLarge, .systemExtraLarge] + (extraLargePortraitFamily.map { [$0] } ?? []))
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
 #endif
   }
 }
@@ -465,7 +472,7 @@ struct WeatherWidget: Widget {
 //      .description("A text view of weather")
       .supportedFamilies(widgetFamilies)
 #if os(iOS)
-      .disfavoredLocations([.homeScreen], for: [.systemSmall, .systemLarge, .systemExtraLarge])
+      .disfavoredLocations([.homeScreen], for: homeScreenDisfavoredFamilies)
 #endif
   }
 }
