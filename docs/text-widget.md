@@ -56,6 +56,6 @@ A widget can't receive a webhook: something with a public address has to take
 the POST and keep the latest body. Anything that then serves that body from an
 `https` address works with this widget today.
 
-Chronograph has no such service. If it gets one, it would take a POST in the
-format above, serve it to the widget, and send a WidgetKit push (iOS 26 and
-later) so the widget updates without waiting for its next request.
+Chronograph has no such service. The plan for one, with push updates, is
+[2026-12-26-text-widget-webhook.md](plans/2026-12-26-text-widget-webhook.md). It
+is not scheduled.
